@@ -73,6 +73,8 @@ else
     echo "  ──────────────────────────────────────────────────────────────────"
 
     HAS_OPEN=false
+    N_MERGED=0
+    N_CLOSED_UNMERGED=0
     CURRENT_BRANCH_NOW="$(git rev-parse --abbrev-ref HEAD)"
     OPEN_PR_BRANCHES=()
 
@@ -86,6 +88,7 @@ else
       case "$state" in
         MERGED)
           icon="[MERGED]"
+          N_MERGED=$((N_MERGED + 1))
           if [[ "$branch" != "$CURRENT_BRANCH_NOW" ]] && git show-ref --verify --quiet "refs/heads/$branch"; then
             BRANCHES_TO_DELETE+=("$branch")
             BRANCH_DELETE_REASONS+=("PR #$number merged upstream")
@@ -100,7 +103,10 @@ else
             ACTIVE_BRANCHES+=("$branch")
           fi
           ;;
-        CLOSED) icon="[CLOSED]" ;;
+        CLOSED)
+          icon="[CLOSED]"
+          N_CLOSED_UNMERGED=$((N_CLOSED_UNMERGED + 1))
+          ;;
         *)      icon="[$state]" ;;
       esac
 
@@ -114,8 +120,13 @@ for pr in json.load(sys.stdin):
     echo "  ──────────────────────────────────────────────────────────────────"
     if $HAS_OPEN; then
       echo "  ⚠ Some PRs still open — carrying those patches locally."
-    else
-      echo "  ✓ All PRs merged — patch stack will be empty after rebase."
+    elif [[ $N_CLOSED_UNMERGED -gt 0 && $N_MERGED -eq 0 ]]; then
+      echo "  ⚠ All $N_CLOSED_UNMERGED PR(s) CLOSED WITHOUT MERGE — nothing landed upstream."
+      echo "    Patch stack stays local. gh reports MERGED separately, so CLOSED here means unmerged."
+    elif [[ $N_CLOSED_UNMERGED -gt 0 ]]; then
+      echo "  ⚠ $N_MERGED PR(s) merged, $N_CLOSED_UNMERGED closed without merge — the latter stay local."
+    elif [[ $N_MERGED -gt 0 ]]; then
+      echo "  ✓ All $N_MERGED PR(s) merged — patch stack will be empty after rebase."
     fi
 
     # Clean up local + fork branches for merged PRs
